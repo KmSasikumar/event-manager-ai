@@ -93,9 +93,18 @@ Workhorse's first pass totalled ₹2,04,800 (Catering 8% over). Devil's Advocate
 
 ```
 event-manager-ai/
-├── index.html   # Entire app: markup, styles and agent logic (single file)
-└── README.md    # This file, including the prompt log
+├── index.html       # Entire app: markup, styles and agent logic (single file)
+├── engine-kiro.js   # Kiro's deeper v2 engine (evaluated, tested; see below)
+└── README.md        # This file, including the prompt log
 ```
+
+### Multi-tool build
+
+Three AI tools built this project, and each contribution is in the repo:
+
+- **Muse** — the shipped v1 app (`index.html`): UI, agent pipeline, exact-sum budget logic, tested end to end.
+- **Kiro** — the v2 engine (`engine-kiro.js`): profile-driven schedules with fixed slots and reflow, venue-capacity and per-guest-minimum checks, missing-task detection, multi-round revision with an honest `approved` / `remaining` outcome. Tested 9 Dec 2026 on 8 cases: syntax OK, budget sums exactly in every case, schedules never overlap; where the budget genuinely cannot meet the per-guest minimum, the engine reports the shortfall instead of hiding it.
+- **ChatGPT (Dot "Dummy")** — the prompt log, README draft and LinkedIn post draft used for this submission.
 
 ## Getting Started
 
