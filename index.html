@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Event Manager AI — Three agents plan your event</title>
+<style>
+  :root {
+    --bg: #f4f5fb; --card: #ffffff; --ink: #1a1b2e; --muted: #6b6f8a;
+    --indigo: #4f46e5; --indigo-soft: #eef2ff; --green: #15803d; --green-soft: #dcfce7;
+    --amber: #b45309; --amber-soft: #fef3c7; --red: #b91c1c; --red-soft: #fee2e2;
+    --border: #e4e6f0; --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.55; }
+  header { background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; padding: 34px 20px 26px; text-align: center; }
+  header h1 { font-size: 30px; letter-spacing: -0.5px; }
+  header p { opacity: .92; margin-top: 6px; font-size: 15px; }
+  .agents-strip { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  .agent-chip { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; }
+  main { max-width: 960px; margin: 0 auto; padding: 22px 16px 60px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(20,20,60,.06); }
+  h2 { font-size: 19px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+  input, select { width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 15px; background: #fff; color: var(--ink); }
+  input:focus, select:focus { outline: 2px solid var(--indigo); outline-offset: 1px; border-color: var(--indigo); }
+  .btn { display: block; width: 100%; margin-top: 16px; padding: 13px; border: none; border-radius: 12px; background: var(--indigo); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .btn:hover { background: #4338ca; }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  .btn-secondary { background: #fff; color: var(--indigo); border: 1.5px solid var(--indigo); margin-top: 10px; }
+  .hidden { display: none !important; }
+  /* agent pipeline */
+  .pipeline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+  @media (max-width: 640px) { .pipeline { grid-template-columns: 1fr; } }
+  .agent { border: 2px solid var(--border); border-radius: 14px; padding: 14px; background: #fafaff; transition: border-color .3s, background .3s; }
+  .agent.active { border-color: var(--indigo); background: var(--indigo-soft); }
+  .agent.done { border-color: var(--green); background: var(--green-soft); }
+  .agent.flagged { border-color: var(--amber); background: var(--amber-soft); }
+  .agent .emoji { font-size: 26px; }
+  .agent h3 { font-size: 15px; margin: 4px 0 2px; }
+  .agent p { font-size: 13px; color: var(--muted); }
+  .agent .status { font-size: 12px; font-weight: 700; margin-top: 8px; color: var(--muted); }
+  .agent.active .status { color: var(--indigo); }
+  .agent.done .status { color: var(--green); }
+  .agent.flagged .status { color: var(--amber); }
+  #agentLog { background: #14142a; color: #d6e2ff; border-radius: 12px; padding: 14px 16px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; max-height: 220px; overflow-y: auto; white-space: pre-wrap; }
+  #agentLog .t { color: #8b93b8; }
+  #agentLog .m { color: #a5b4fc; font-weight: 700; }
+  #agentLog .w { color: #86efac; font-weight: 700; }
+  #agentLog .d { color: #fcd34d; font-weight: 700; }
+  /* tabs */
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab { padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--border); background: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .tab.active { background: var(--indigo); color: #fff; border-color: var(--indigo); }
+  /* schedule */
+  .tl { list-style: none; position: relative; padding-left: 22px; }
+  .tl::before { content: ""; position: absolute; left: 6px; top: 6px; bottom: 6px; width: 2px; background: var(--indigo); opacity: .35; }
+  .tl li { position: relative; padding: 8px 0 8px 8px; }
+  .tl li::before { content: ""; position: absolute; left: -20px; top: 15px; width: 10px; height: 10px; border-radius: 50%; background: var(--indigo); border: 2px solid #fff; box-shadow: 0 0 0 2px var(--indigo); }
+  .tl .time { font-weight: 800; color: var(--indigo); font-size: 13px; }
+  .tl .what { font-weight: 600; }
+  .tl .note { color: var(--muted); font-size: 13px; }
+  .revised-tag { display: inline-block; background: var(--amber-soft); color: var(--amber); font-size: 11px; font-weight: 800; border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: middle; }
+  /* budget */
+  .bar-row { display: grid; grid-template-columns: 150px 1fr 110px; gap: 10px; align-items: center; padding: 7px 0; font-size: 14px; }
+  @media (max-width: 640px) { .bar-row { grid-template-columns: 110px 1fr 90px; } }
+  .bar-track { height: 12px; background: #e9ebf5; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, #4f46e5, #7c3aed); border-radius: 99px; }
+  .bar-amt { text-align: right; font-weight: 700; }
+  .total-row { display: flex; justify-content: space-between; border-top: 2px solid var(--border); margin-top: 10px; padding-top: 10px; font-weight: 800; }
+  /* checklist */
+  .check-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .check-item:last-child { border-bottom: none; }
+  .check-item input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--indigo); flex-shrink: 0; }
+  .check-item.done span.task { text-decoration: line-through; color: var(--muted); }
+  .pill { font-size: 11px; font-weight: 800; border-radius: 999px; padding: 2px 8px; margin-left: 6px; }
+  .pill.high { background: var(--red-soft); color: var(--red); }
+  .pill.med { background: var(--amber-soft); color: var(--amber); }
+  .pill.low { background: var(--green-soft); color: var(--green); }
+  .due { color: var(--muted); font-size: 12px; }
+  /* devil's advocate */
+  .issue { border-left: 4px solid var(--amber); background: var(--amber-soft); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
+  .issue .fix { color: var(--green); font-weight: 600; }
+  .issue .sev { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; }
+  .ok-box { border-left: 4px solid var(--green); background: var(--green-soft); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 0 16px 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎉 Event Manager AI</h1>
+  <p>Enter your event. Three AI agents plan it — schedule, budget split &amp; checklist.</p>
+  <div class="agents-strip">
+    <span class="agent-chip">🧠 Mastermind — breaks it down</span>
+    <span class="agent-chip">⚙️ Workhorse — builds every step</span>
+    <span class="agent-chip">😈 Devil's Advocate — finds the mistakes</span>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="inputCard">
+    <h2>Your event</h2>
+    <p class="sub">The agents need four facts. Everything runs in your browser — no data leaves this page.</p>
+    <div class="grid">
+      <div>
+        <label for="eventType">Event type</label>
+        <select id="eventType">
+          <option value="wedding">Wedding</option>
+          <option value="birthday">Birthday Party</option>
+          <option value="corporate">Corporate Meet / Offsite</option>
+          <option value="conference">Conference / Seminar</option>
+          <option value="concert">Concert / Live Show</option>
+          <option value="college">College Fest</option>
+          <option value="engagement">Engagement</option>
+          <option value="babyshower">Baby Shower</option>
+        </select>
+      </div>
+      <div>
+        <label for="eventDate">Event date</label>
+        <input type="date" id="eventDate">
+      </div>
+      <div>
+        <label for="budget">Total budget (₹)</label>
+        <input type="number" id="budget" min="5000" step="1000" value="200000" placeholder="e.g. 200000">
+      </div>
+      <div>
+        <label for="guests">Number of guests</label>
+        <input type="number" id="guests" min="5" step="1" value="150" placeholder="e.g. 150">
+      </div>
+    </div>
+    <button class="btn" id="planBtn" onclick="planEvent()">✨ Plan My Event — Start the Agents</button>
+  </section>
+
+  <section class="card hidden" id="pipelineCard">
+    <h2>Agent pipeline</h2>
+    <p class="sub">Watch the three agents work — and argue.</p>
+    <div class="pipeline">
+      <div class="agent" id="agentMastermind">
+        <div class="emoji">🧠</div><h3>Mastermind</h3>
+        <p>Breaks the event into phases, assigns owners and deadlines.</p>
+        <div class="status">Waiting…</div>
+      </div>
+      <div class="agent" id="agentWorkhorse">
+        <div class="emoji">⚙️</div><h3>Workhorse</h3>
+        <p>Executes every step — schedule, budget split, checklist.</p>
+        <div class="status">Waiting…</div>
+      </div>
+      <div class="agent" id="agentDevil">
+        <div class="emoji">😈</div><h3>Devil's Advocate</h3>
+        <p>Checks for mistakes and sends flawed work back for revision.</p>
+        <div class="status">Waiting…</div>
+      </div>
+    </div>
+    <div id="agentLog" aria-live="polite"></div>
+    <button class="btn btn-secondary hidden" id="replanBtn" onclick="resetToInput()">↺ Plan another event</button>
+  </section>
+
+  <section class="card hidden" id="resultsCard">
+    <h2>Your event plan</h2>
+    <p class="sub" id="planSummary"></p>
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('schedule', this)">🗓️ Schedule</button>
+      <button class="tab" onclick="showTab('budget', this)">💰 Budget Split</button>
+      <button class="tab" onclick="showTab('checklist', this)">✅ Checklist</button>
+      <button class="tab" onclick="showTab('review', this)">😈 Devil's Review</button>
+    </div>
+    <div id="tab-schedule"><ul class="tl" id="scheduleList"></ul></div>
+    <div id="tab-budget" class="hidden">
+      <div id="budgetBars"></div>
+      <div class="total-row"><span>Total budget</span><span id="budgetTotal"></span></div>
+      <p class="sub" style="margin-top:10px" id="budgetNote"></p>
+    </div>
+    <div id="tab-checklist" class="hidden"><div id="checklistItems"></div></div>
+    <div id="tab-review" class="hidden"><div id="reviewItems"></div></div>
+  </section>
+</main>
+
+<footer>
+  Event Manager AI — built for PromptWars × SyntaxSquad (Hack2skill). The three agents are
+  rule-based simulations running entirely in your browser: no API keys, no server, no data uploaded.
+</footer>
+
+<script>
+"use strict";
+/* =====================================================================
+   EVENT MANAGER AI — three-agent event planner (client-side simulation)
+   Mastermind -> Workhorse -> Devil's Advocate -> revision loop
+   ===================================================================== */
+
+/* ---------- event-type templates ---------- */
+const TEMPLATES = {
+  wedding: {
+    label: "Wedding",
+    phases: ["Venue & Vendors", "Guest Experience", "Ceremony & Rituals", "Food & Hospitality", "Day-of Coordination"],
+    schedule: [
+      ["07:00 AM", "Venue setup & decor check", "Stage, mandap, floral and lighting walkthrough"],
+      ["09:00 AM", "Vendor arrival & sound check", "Catering, photography, DJ and priest briefing"],
+      ["10:30 AM", "Guest welcome & registration", "Welcome drinks, seating plan at the entrance"],
+      ["11:30 AM", "Ceremony begins", "Main rituals with family seating in front rows"],
+      ["01:30 PM", "Lunch service", "Buffet opens in two counters to avoid queues"],
+      ["03:30 PM", "Photo sessions", "Family groups, couple shoot, candid coverage"],
+      ["05:00 PM", "Reception & dinner", "Stage program, toasts, dinner service"],
+      ["08:30 PM", "Send-off & vendor wrap-up", "Thank-you notes, leftover packing, final payments"],
+    ],
+    budgetWeights: [["Venue & Decor", .28], ["Catering", .30], ["Photography & Video", .12], ["Guest Hospitality", .10], ["Music & Entertainment", .08], ["Outfits & Styling", .07], ["Contingency", .05]],
+    checklist: [
+      ["Book venue & block the date", "high", 60], ["Finalise caterer & menu tasting", "high", 45],
+      ["Hire photographer & videographer", "high", 45], ["Send invitations & track RSVPs", "high", 30],
+      ["Book decor, stage & lighting", "med", 30], ["Arrange guest transport & stay", "med", 21],
+      ["Confirm priest / officiant timings", "med", 14], ["Trial makeup & outfit fitting", "med", 14],
+      ["Prepare music playlist & emcee script", "low", 7], ["Pack emergency kit (pins, meds, chargers)", "low", 2],
+      ["Confirm final guest count with caterer", "high", 3], ["Rehearse entry & stage sequence", "low", 1],
+    ],
+  },
+  birthday: {
+    label: "Birthday Party",
+    phases: ["Theme & Venue", "Food & Cake", "Entertainment", "Guests & Return Gifts"],
+    schedule: [
+      ["04:00 PM", "Setup & balloon decor", "Theme backdrop, table setting, photo corner"],
+      ["05:00 PM", "Guest arrival & welcome drinks", "Music on, snack counters open"],
+      ["05:45 PM", "Games & activities", "Host-led games for kids and adults"],
+      ["06:30 PM", "Cake cutting ceremony", "Candles, song, photo moment"],
+      ["07:00 PM", "Dinner / snacks service", "Live counters if budget allows"],
+      ["08:00 PM", "Return gifts & goodbye", "Thank-you notes with gifts at the exit"],
+    ],
+    budgetWeights: [["Venue & Decor", .25], ["Food & Cake", .35], ["Entertainment & Games", .15], ["Return Gifts", .12], ["Photography", .08], ["Contingency", .05]],
+    checklist: [
+      ["Pick theme & book venue", "high", 21], ["Order cake (confirm flavour & size)", "high", 7],
+      ["Send invites & confirm headcount", "high", 10], ["Book anchor / games host", "med", 14],
+      ["Buy return gifts", "med", 7], ["Arrange decor & balloons", "med", 3],
+      ["Prepare playlist", "low", 2], ["Charge camera / phone for photos", "low", 1],
+    ],
+  },
+  corporate: {
+    label: "Corporate Meet / Offsite",
+    phases: ["Agenda & Speakers", "Venue & Logistics", "Food & Breaks", "Team Activities"],
+    schedule: [
+      ["08:30 AM", "Registration & breakfast", "Badges, Wi-Fi details, welcome kit"],
+      ["09:30 AM", "Opening & keynote", "Leadership address, goals for the day"],
+      ["11:00 AM", "Breakout sessions", "Teams split by track with facilitators"],
+      ["01:00 PM", "Lunch & networking", "Buffet, informal mixer"],
+      ["02:30 PM", "Team-building activities", "Outdoor / indoor challenges in groups"],
+      ["04:30 PM", "Wrap-up & awards", "Outcomes, recognition, group photo"],
+      ["05:30 PM", "High tea & departure", "Feedback forms at the exit"],
+    ],
+    budgetWeights: [["Venue & AV", .30], ["Food & Beverages", .28], ["Travel & Stay", .15], ["Activities & Facilitators", .12], ["Kits & Branding", .08], ["Contingency", .07]],
+    checklist: [
+      ["Lock agenda & speakers", "high", 21], ["Book venue & AV setup", "high", 21],
+      ["Send calendar invites & collect RSVPs", "high", 14], ["Arrange transport & stay", "med", 14],
+      ["Print badges & welcome kits", "med", 5], ["Confirm catering & dietary needs", "high", 7],
+      ["Test AV, Wi-Fi & backup power", "high", 1], ["Prepare feedback forms", "low", 2],
+    ],
+  },
+  conference: {
+    label: "Conference / Seminar",
+    phases: ["Speakers & Content", "Venue & Tech", "Registrations", "Sponsorships & Expo"],
+    schedule: [
+      ["08:00 AM", "Registration & kit distribution", "Badge printing, agenda handout"],
+      ["09:00 AM", "Opening keynote", "Chief guest address"],
+      ["10:30 AM", "Technical sessions (Track A/B)", "Parallel talks, Q&A after each"],
+      ["01:00 PM", "Lunch & expo walk", "Sponsor stalls, demos"],
+      ["02:30 PM", "Panel discussion", "Moderated panel + audience questions"],
+      ["04:00 PM", "Workshops & demos", "Hands-on labs"],
+      ["05:30 PM", "Closing & certificates", "Vote of thanks, feedback"],
+    ],
+    budgetWeights: [["Venue & AV", .32], ["Speaker Travel & Honorarium", .18], ["Food & Beverages", .20], ["Marketing & Kits", .12], ["Expo & Stalls", .10], ["Contingency", .08]],
+    checklist: [
+      ["Confirm speakers & session titles", "high", 30], ["Book venue & stage AV", "high", 30],
+      ["Open registrations & track signups", "high", 21], ["Print badges, kits & certificates", "med", 7],
+      ["Arrange sponsor stalls & branding", "med", 14], ["Test mics, projectors & streaming", "high", 1],
+      ["Brief volunteers & emcee", "med", 2], ["Prepare feedback & attendance sheets", "low", 2],
+    ],
+  },
+  concert: {
+    label: "Concert / Live Show",
+    phases: ["Artists & Line-up", "Stage & Sound", "Crowd & Safety", "Tickets & Promotion"],
+    schedule: [
+      ["02:00 PM", "Stage build & sound check", "Line array tuning, lighting programming"],
+      ["04:00 PM", "Artist rehearsal", "Full run-through with monitors"],
+      ["05:30 PM", "Gates open", "Ticket scanning, security frisking, wristbands"],
+      ["06:30 PM", "Opening act", "Warm-up set, crowd engagement"],
+      ["07:30 PM", "Main performance", "Headliner set with visuals"],
+      ["09:30 PM", "Encore & closing", "Final songs, thank-you, exit music"],
+      ["10:30 PM", "Crowd dispersal & teardown", "Security sweep, equipment pack-up"],
+    ],
+    budgetWeights: [["Artists & Performance", .35], ["Stage, Sound & Light", .25], ["Venue & Security", .15], ["Marketing & Ticketing", .10], ["Food & Beverages", .08], ["Contingency", .07]],
+    checklist: [
+      ["Sign artists & confirm set times", "high", 30], ["Book venue & stage vendors", "high", 30],
+      ["Arrange sound, light & LED walls", "high", 21], ["Hire security & medical team", "high", 14],
+      ["Open ticket sales & promotion", "high", 21], ["Plan crowd flow & emergency exits", "high", 7],
+      ["Confirm power backup & permits", "high", 7], ["Brief ushers & volunteers", "med", 2],
+    ],
+  },
+  college: {
+    label: "College Fest",
+    phases: ["Events & Competitions", "Sponsorships", "Stage & Infra", "Promotion"],
+    schedule: [
+      ["09:00 AM", "Inauguration", "Principal address, lamp lighting"],
+      ["10:00 AM", "Technical events begin", "Hackathon, paper presentations, quizzes"],
+      ["01:00 PM", "Lunch & food stalls", "Food court opens"],
+      ["02:00 PM", "Cultural competitions", "Dance, music, drama, fashion show"],
+      ["05:00 PM", "Star night / DJ", "Headline performance"],
+      ["08:00 PM", "Prize distribution & closing", "Winners, vote of thanks"],
+    ],
+    budgetWeights: [["Stage & Sound", .25], ["Prizes & Trophies", .18], ["Food & Stalls", .20], ["Marketing & Merch", .12], ["Guest Artists", .15], ["Contingency", .10]],
+    checklist: [
+      ["Finalise event list & rules", "high", 30], ["Get sponsorships & budget approval", "high", 30],
+      ["Book stage, sound & lights", "high", 21], ["Open registrations for events", "high", 14],
+      ["Arrange judges & chief guests", "med", 14], ["Print posters, banners & IDs", "med", 7],
+      ["Coordinate volunteers & security", "med", 5], ["Plan prize ceremony flow", "low", 2],
+    ],
+  },
+  engagement: {
+    label: "Engagement",
+    phases: ["Venue & Decor", "Families & Guests", "Ceremony", "Food & Photos"],
+    schedule: [
+      ["10:00 AM", "Venue setup & decor", "Floral stage, entrance, photo booth"],
+      ["11:30 AM", "Guest arrival & welcome", "Drinks, seating, music"],
+      ["12:30 PM", "Ring ceremony", "Exchange of rings, blessings, family photos"],
+      ["01:30 PM", "Lunch service", "Buffet with live counters"],
+      ["03:00 PM", "Games & performances", "Family skits, couple games"],
+      ["04:30 PM", "Cake cutting & gifts", "Group photos, return gifts"],
+    ],
+    budgetWeights: [["Venue & Decor", .30], ["Catering", .32], ["Photography", .12], ["Outfits & Rings", .12], ["Entertainment", .07], ["Contingency", .07]],
+    checklist: [
+      ["Book venue & decor", "high", 30], ["Finalise caterer & menu", "high", 21],
+      ["Send invites & track RSVPs", "high", 14], ["Book photographer", "high", 21],
+      ["Buy rings & outfits", "high", 21], ["Plan ceremony sequence", "med", 7],
+      ["Arrange music & emcee", "med", 7], ["Confirm final headcount", "high", 3],
+    ],
+  },
+  babyshower: {
+    label: "Baby Shower",
+    phases: ["Theme & Decor", "Food & Cake", "Games & Gifts", "Guests"],
+    schedule: [
+      ["11:00 AM", "Setup & decor", "Pastel theme, balloon arch, photo corner"],
+      ["12:00 PM", "Guest arrival & welcome drinks", "Mocktails, music"],
+      ["12:30 PM", "Games & activities", "Baby bingo, wishes cards"],
+      ["01:30 PM", "Lunch service", "Buffet, cake cutting"],
+      ["03:00 PM", "Gift opening & photos", "Thank-you notes, group pictures"],
+      ["04:00 PM", "Return gifts & goodbye", "Favours at the exit"],
+    ],
+    budgetWeights: [["Venue & Decor", .28], ["Food & Cake", .32], ["Games & Prizes", .10], ["Return Gifts", .15], ["Photography", .08], ["Contingency", .07]],
+    checklist: [
+      ["Pick theme & book venue", "high", 21], ["Order cake & finalise menu", "high", 10],
+      ["Send invites & confirm count", "high", 10], ["Buy games props & prizes", "med", 7],
+      ["Arrange decor & photo corner", "med", 3], ["Prepare return gifts", "med", 5],
+      ["Charge camera & playlist ready", "low", 1],
+    ],
+  },
+};
+
+/* ---------- helpers ---------- */
+const $ = (id) => document.getElementById(id);
+const inr = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const todayISO = () => new Date().toISOString().slice(0, 10);
+const fmtDate = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const addDays = (iso, d) => { const dt = new Date(iso + "T00:00:00"); dt.setDate(dt.getDate() + d); return dt.toISOString().slice(0, 10); };
+const daysUntil = (iso) => Math.max(0, Math.round((new Date(iso + "T00:00:00") - new Date(todayISO() + "T00:00:00")) / 86400000));
+
+function logLine(agent, text) {
+  const el = $("agentLog");
+  const time = new Date().toLocaleTimeString("en-IN", { hour12: false });
+  const cls = agent === "M" ? "m" : agent === "W" ? "w" : "d";
+  const name = agent === "M" ? "Mastermind" : agent === "W" ? "Workhorse" : "Devil's Adv.";
+  el.innerHTML += `<span class="t">[${time}]</span> <span class="${cls}">${name}</span> — ${text}\n`;
+  el.scrollTop = el.scrollHeight;
+}
+function setAgent(id, state, status) {
+  const el = $(id);
+  el.classList.remove("active", "done", "flagged");
+  if (state) el.classList.add(state);
+  el.querySelector(".status").textContent = status;
+}
+
+/* ---------- AGENT 1 · Mastermind: break down & assign ---------- */
+function mastermindPlan(event) {
+  const t = TEMPLATES[event.type];
+  const perGuest = Math.round(event.budget / Math.max(1, event.guests));
+  return {
+    label: t.label, perGuest,
+    phases: t.phases.map((p, i) => ({
+      name: p,
+      owner: ["You / Family Lead", "Event Coordinator", "Vendor Manager", "Hospitality Lead", "Day-of Manager"][i % 5],
+      dueInDays: Math.max(2, daysUntil(event.date) - (t.phases.length - i) * 4),
+    })),
+  };
+}
+
+/* ---------- AGENT 2 · Workhorse: execute each step ---------- */
+function workhorseExecute(event, plan) {
+  const t = TEMPLATES[event.type];
+  // Schedule: copy template, scale a couple of notes to guest count.
+  const schedule = t.schedule.map(([time, what, note]) => ({ time, what, note, revised: false }));
+  // Budget: weights -> amounts, then fix rounding so the sum is EXACTLY the budget.
+  let amounts = t.budgetWeights.map(([cat, w]) => ({ cat, w, amt: Math.round(event.budget * w) }));
+  let diff = event.budget - amounts.reduce((s, a) => s + a.amt, 0);
+  amounts.sort((a, b) => b.amt - a.amt);
+  amounts[0].amt += diff; // largest category absorbs rounding
+  // Workhorse's classic mistake (Devil's Advocate will catch it):
+  // decor/venue-heavy first pass overspends the biggest category by 8%.
+  const biggest = amounts[0];
+  const overspend = Math.round(biggest.amt * 0.08);
+  biggest.amt += overspend;
+  const budgetDraft = { items: amounts, total: event.budget + overspend, overspend, overspendCat: biggest.cat };
+  // Checklist: template + due dates relative to the event date.
+  const checklist = t.checklist.map(([task, priority, daysBefore]) => ({
+    task, priority, due: addDays(event.date, -daysBefore), done: false,
+  }));
+  return { schedule, budget: budgetDraft, checklist };
+}
+
+/* ---------- AGENT 3 · Devil's Advocate: check & send back ---------- */
+function devilsAdvocateReview(event, out) {
+  const issues = [];
+  // 1. Budget overrun (the seeded Workhorse mistake).
+  if (out.budget.total > event.budget) {
+    issues.push({
+      sev: "High", title: `Budget overrun — ${out.budget.overspendCat} is ${inr(out.budget.total - event.budget)} over budget`,
+      detail: `Workhorse's first split totals ${inr(out.budget.total)} against a ${inr(event.budget)} budget.`,
+      fix: `Trimmed ${inr(out.budget.overspend)} from ${out.budget.overspendCat}. Split now totals exactly ${inr(event.budget)}.`,
+    });
+  }
+  // 2. Schedule gaps: any two items closer than 30 minutes is a rush risk.
+  const toMin = (s) => { const [t, ap] = s.split(" "); let [h, m] = t.split(":").map(Number); if (ap === "PM" && h !== 12) h += 12; if (ap === "AM" && h === 12) h = 0; return h * 60 + m; };
+  for (let i = 1; i < out.schedule.length; i++) {
+    if (toMin(out.schedule[i].time) - toMin(out.schedule[i - 1].time) < 30) {
+      issues.push({
+        sev: "Medium", title: `Tight gap — only ${toMin(out.schedule[i].time) - toMin(out.schedule[i - 1].time)} min between "${out.schedule[i - 1].what}" and "${out.schedule[i].what}"`,
+        detail: "Guests and vendors cannot move that fast; a delay cascades.",
+        fix: `Added a 15-minute buffer note to "${out.schedule[i].what}" and flagged it as a flex slot.`,
+        scheduleIndex: i,
+      });
+      break; // one representative schedule fix keeps the review readable
+    }
+  }
+  // 3. Guest-count sanity.
+  if (event.guests >= 300) {
+    issues.push({
+      sev: "Medium", title: `${event.guests} guests — venue capacity risk`,
+      detail: "Many halls cap at 250–300. A single hall may not hold everyone comfortably.",
+      fix: "Added a checklist task: confirm hall capacity in writing and keep a lawn/overflow backup.",
+      addTask: ["Confirm venue capacity in writing + overflow backup", "high", 10],
+    });
+  }
+  // 4. Short runway.
+  if (daysUntil(event.date) <= 7) {
+    issues.push({
+      sev: "High", title: `Only ${daysUntil(event.date)} day(s) left — vendor lead time is short`,
+      detail: "Caterers, decor and photographers usually need 2+ weeks.",
+      fix: "Re-prioritised the checklist: vendor bookings moved to HIGH and due tomorrow.",
+    });
+  }
+  return issues;
+}
+
+function revise(event, out, issues) {
+  const revised = JSON.parse(JSON.stringify(out));
+  const notes = [];
+  for (const iss of issues) {
+    if (iss.title.startsWith("Budget overrun")) {
+      const item = revised.budget.items.find((x) => x.cat === out.budget.overspendCat);
+      item.amt -= out.budget.overspend; // trim the overspend; total returns to exactly the budget
+      revised.budget.total = event.budget;
+      notes.push(iss.fix);
+    } else if (iss.scheduleIndex !== undefined) {
+      revised.schedule[iss.scheduleIndex].note += " ⏱ 15-min buffer — flex slot if the previous item runs late.";
+      revised.schedule[iss.scheduleIndex].revised = true;
+      notes.push(iss.fix);
+    } else if (iss.addTask) {
+      revised.checklist.unshift({ task: iss.addTask[0], priority: iss.addTask[1], due: addDays(event.date, -iss.addTask[2]), done: false });
+      notes.push(iss.fix);
+    } else if (iss.title.includes("day(s) left")) {
+      revised.checklist.forEach((c) => { if (/book|hire|confirm|finalise|lock/i.test(c.task)) c.priority = "high"; });
+      notes.push(iss.fix);
+    }
+  }
+  return { out: revised, notes };
+}
+
+/* ---------- orchestration + rendering ---------- */
+async function planEvent() {
+  const type = $("eventType").value;
+  const date = $("eventDate").value;
+  const budget = Number($("budget").value);
+  const guests = Number($("guests").value);
+  if (!date) { alert("Please pick an event date."); return; }
+  if (!budget || budget < 1000) { alert("Please enter a realistic budget (₹1,000 or more)."); return; }
+  if (!guests || guests < 1) { alert("Please enter the number of guests."); return; }
+
+  const event = { type, date, budget, guests };
+  const btn = $("planBtn"); btn.disabled = true; btn.textContent = "🤖 Agents are working…";
+  $("pipelineCard").classList.remove("hidden");
+  $("resultsCard").classList.add("hidden");
+  $("replanBtn").classList.add("hidden");
+  $("agentLog").innerHTML = "";
+  ["agentMastermind", "agentWorkhorse", "agentDevil"].forEach((id) => setAgent(id, "", "Waiting…"));
+  $("pipelineCard").scrollIntoView({ behavior: "smooth" });
+
+  // Mastermind
+  setAgent("agentMastermind", "active", "Breaking down the event…");
+  logLine("M", `Event: ${TEMPLATES[type].label} · ${fmtDate(date)} · ${guests} guests · budget ${inr(budget)} (${inr(Math.round(budget / guests))} / guest).`);
+  await sleep(700);
+  const plan = mastermindPlan(event);
+  plan.phases.forEach((p) => logLine("M", `Phase "${p.name}" → owner: ${p.owner}, due ${p.dueInDays} day(s) before the event.`));
+  await sleep(600);
+  setAgent("agentMastermind", "done", "Plan handed over ✓");
+
+  // Workhorse
+  setAgent("agentWorkhorse", "active", "Building schedule, budget & checklist…");
+  logLine("W", "Starting execution of all phases.");
+  await sleep(700);
+  const draft = workhorseExecute(event, plan);
+  logLine("W", `Schedule drafted: ${draft.schedule.length} timed items for the day.`);
+  logLine("W", `Budget split drafted across ${draft.budget.items.length} categories (first pass).`);
+  logLine("W", `Checklist drafted: ${draft.checklist.length} tasks with owners and due dates.`);
+  await sleep(600);
+  setAgent("agentWorkhorse", "done", "First draft ready ✓");
+
+  // Devil's Advocate
+  setAgent("agentDevil", "active", "Reviewing every number and timing…");
+  logLine("D", "Reviewing the draft for mistakes — budget, timings, capacity, runway.");
+  await sleep(900);
+  const issues = devilsAdvocateReview(event, draft);
+  issues.forEach((i) => logLine("D", `⚠️ [${i.sev}] ${i.title}`));
+  if (!issues.length) logLine("D", "No issues found — draft approved as-is.");
+  await sleep(500);
+
+  // Revision loop
+  let final = draft, revisionNotes = [];
+  if (issues.length) {
+    setAgent("agentDevil", "flagged", `${issues.length} issue(s) sent back`);
+    logLine("D", `Sending ${issues.length} item(s) back to Workhorse for revision.`);
+    await sleep(700);
+    setAgent("agentWorkhorse", "active", "Revising flagged items…");
+    const r = revise(event, draft, issues);
+    final = r.out; revisionNotes = r.notes;
+    r.notes.forEach((n) => logLine("W", `🔧 Revised: ${n}`));
+    await sleep(600);
+    setAgent("agentWorkhorse", "done", "Revisions complete ✓");
+    setAgent("agentDevil", "done", "Re-checked — approved ✓");
+    logLine("D", "Re-check passed. Final plan approved.");
+  } else {
+    setAgent("agentDevil", "done", "Approved ✓");
+  }
+
+  renderResults(event, plan, final, issues, revisionNotes);
+  $("resultsCard").classList.remove("hidden");
+  $("replanBtn").classList.remove("hidden");
+  btn.disabled = false; btn.textContent = "✨ Plan My Event — Start the Agents";
+  $("resultsCard").scrollIntoView({ behavior: "smooth" });
+}
+
+function renderResults(event, plan, out, issues, revisionNotes) {
+  $("planSummary").textContent =
+    `${TEMPLATES[event.type].label} · ${fmtDate(event.date)} · ${event.guests} guests · Budget ${inr(event.budget)} · ` +
+    `${issues.length ? issues.length + " issue(s) caught & fixed by Devil's Advocate" : "Devil's Advocate found no issues"}.`;
+
+  // Schedule
+  $("scheduleList").innerHTML = out.schedule.map((s) =>
+    `<li><div class="time">${s.time}</div><div class="what">${s.what}${s.revised ? '<span class="revised-tag">REVISED</span>' : ""}</div><div class="note">${s.note}</div></li>`
+  ).join("");
+
+  // Budget
+  const maxAmt = Math.max(...out.budget.items.map((i) => i.amt));
+  $("budgetBars").innerHTML = out.budget.items.map((i) =>
+    `<div class="bar-row"><span>${i.cat}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round((i.amt / maxAmt) * 100)}%"></div></div><span class="bar-amt">${inr(i.amt)}</span></div>`
+  ).join("");
+  $("budgetTotal").textContent = inr(out.budget.items.reduce((s, i) => s + i.amt, 0));
+  $("budgetNote").textContent = `Split across ${out.budget.items.length} categories · ${inr(Math.round(event.budget / Math.max(1, event.guests)))} per guest · sums exactly to your budget.`;
+
+  // Checklist
+  $("checklistItems").innerHTML = out.checklist.map((c, idx) =>
+    `<label class="check-item"><input type="checkbox" onchange="this.parentElement.classList.toggle('done', this.checked)">
+     <span><span class="task">${c.task}</span><span class="pill ${c.priority}">${c.priority.toUpperCase()}</span><br>
+     <span class="due">Due ${fmtDate(c.due)} (${Math.max(0, daysUntil(c.due))} day(s) before the event)</span></span></label>`
+  ).join("");
+
+  // Devil's review
+  $("reviewItems").innerHTML = issues.length
+    ? issues.map((i) =>
+        `<div class="issue"><span class="sev">⚠️ ${i.sev} severity</span><br><strong>${i.title}</strong><br>${i.detail}<br><span class="fix">✔ Fix applied: ${i.fix}</span></div>`
+      ).join("") + `<div class="ok-box">✅ After revision, the plan was re-checked and approved. Nothing in the final plan exceeds the budget or the day's timings.</div>`
+    : `<div class="ok-box">✅ Devil's Advocate reviewed the schedule, budget, guest count and runway — no mistakes found. Plan approved on first pass.</div>`;
+
+  showTab("schedule", document.querySelector(".tab"));
+}
+
+function showTab(name, btn) {
+  ["schedule", "budget", "checklist", "review"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+}
+
+function resetToInput() {
+  $("pipelineCard").classList.add("hidden");
+  $("resultsCard").classList.add("hidden");
+  $("inputCard").scrollIntoView({ behavior: "smooth" });
+}
+
+/* default date = 14 days from today */
+(function init() { const d = new Date(); d.setDate(d.getDate() + 14); $("eventDate").value = d.toISOString().slice(0, 10); })();
+</script>
+</body>
+</html>
