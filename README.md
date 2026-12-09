@@ -5,7 +5,7 @@ A browser-based, multi-agent event planner that turns event type, date, budget a
 - **Hackathon:** PromptWars x SyntaxSquad (Hack2skill)
 - **Challenge:** Event Manager AI
 - **Developer:** K. Sasikumar Yadav
-- **Live Demo:** [DEPLOYED URL — to be added after deploy]
+- **Live Demo:** https://event-manager-ai-zvro.onrender.com
 - **Source Code:** https://github.com/KmSasikumar/event-manager-ai
 
 ## Overview
